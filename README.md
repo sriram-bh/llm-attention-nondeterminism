@@ -124,11 +124,11 @@ This project was originally conceived in the context of a broader research propo
 The experiments here are a CPU-level numerical foundation. The natural next step is to bring LF into a real inference setting, where it could:
 
 - **Orchestrate deterministic experiment schedules** — explicitly controlling batch composition, chunk size, and KV cache layout at dispatch time, rather than leaving these to runtime heuristics
-- **Log scheduling decisions** — recording exactly which split strategy was used for each request, making the path from input to output fully traceable
-- **Isolate divergence sources** — by controlling scheduling deterministically, LF would allow us to distinguish whether output divergence stems from kernel-level floating-point sensitivity or from higher-level orchestration changes
-- **Test hybrid coordination policies** — e.g. enforcing strict split invariance during the prefill-to-decode transition (where 3a shows divergence is worst) while relaxing it during long-context generation (where divergence is lower and throughput matters more)
+- **Log scheduling decisions** — recording exactly which split strategy was used for each request, making the path from input to output fully traceable in logical time
+- **Isolate divergence sources** — by controlling scheduling deterministically, LF would allow us to distinguish whether output divergence stems from kernel-level floating-point sensitivity or from higher-level changes
+- **Test hybrid coordination policies** — enforcing strict split invariance during the prefill-to-decode transition (where 3a shows divergence is worst) while relaxing it during long-context generation (where divergence is lower and throughput matters more)
 
-The 3a result in particular motivates this direction: if the worst divergence occurs at small cache sizes, a coordination layer that enforces stricter invariance exactly at that stage — and relaxes it as the cache grows — could recover most of the throughput cost of full batch invariance while preserving reproducibility where it matters most.
+The 3a result in particular motivates this direction: if the worst divergence occurs at small cache sizes, a coordination layer that enforces stricter invariance exactly at that stage, and relaxes it as the cache grows, could recover most of the throughput cost of full batch invariance while preserving reproducibility where it matters most.
 
 
 
