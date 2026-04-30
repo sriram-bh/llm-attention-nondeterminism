@@ -25,11 +25,11 @@ The Thinking Machines post identifies three operations where this manifests: **R
 
 All experiments are **CPU-based simulations in PyTorch**. This is an important caveat: we are not benchmarking real CUDA kernel behavior. What we *are* doing is characterizing the mathematical behavior of split reductions — how floating-point error accumulates as a function of how many chunks a vector is divided into, and how the results of those chunks are combined.
 
-This means the absolute divergence numbers are not directly transferable to production GPU inference. However, the *shape* of the results — whether divergence grows smoothly, jumps sharply, or stays flat — reflects genuine structural properties of the underlying arithmetic, and provides motivated hypotheses for validation on real hardware.
+This means the absolute divergence numbers are not directly transferable to production GPU inference. However, the *shape* of the results — whether divergence grows smoothly, jumps sharply, or stays flat — reflects real structural properties of the underlying arithmetic. This could provide hypotheses for validation on real hardware.
 
 **Simulating a split reduction:** instead of letting one accumulator sum an entire vector, we manually chunk the vector into N pieces, sum each independently, then combine. This mimics what a kernel does when it distributes a reduction across N cores.
 
-**Ground truth:** for RMSNorm, ground truth is computed in float64 (double precision), the closest approximation to mathematical exactness available. For Attention, ground truth is computed in float32 using the same log-sum-exp algorithm as the test — with `n_splits=1` — so that the only variable is splitting order, not algorithm or dtype. This was a deliberate design choice to avoid confounding the results (see Experiment 3 notes).
+**Ground truth:** for RMSNorm, ground truth is computed in float64 (double precision), the closest approximation to mathematical exactness available. For Attention, ground truth is computed in float32 using the same log-sum-exp algorithm as the test — with `n_splits=1` — so that the only variable is splitting order, not algorithm or dtype. We made this choice to avoid confounding the results (see Experiment 3 notes).
 
 ---
 
@@ -57,7 +57,7 @@ Divergence is essentially flat across all split counts — hovering around 2.3×
 
 The heatmap is nearly uniform across all combinations of hidden dimension and split count. Divergence increases marginally with hidden dimension (larger vectors accumulate slightly more error), but the effect is small and split count remains irrelevant across all sizes tested.
 
-**What this means:** The flatness from Experiment 1 is not dimension-specific. RMSNorm's robustness to split-induced error holds across the full range of hidden dimensions used in production models. This experiment serves as a baseline: our apparatus can detect structured divergence when it exists — as demonstrated in Experiment 3 — so the flatness here is a genuine finding, not a measurement failure.
+**What this means:** The flatness from Experiment 1 is not dimension-specific. RMSNorm's robustness to split-induced error holds across the full range of hidden dimensions used in production models. This experiment serves as a baseline: our apparatus can detect true divergence when it exists (as demonstrated in Experiment 3) so the flatness here is a significant finding, not a measurement failure.
 
 ---
 
@@ -76,15 +76,15 @@ v2 controls for both: ground truth uses the same log-sum-exp algorithm as the te
 
 ### 3a — Separate vs. Unified Attention: Effect of Cache Boundary
 
-**Setup:** Total sequence length is fixed at 128 tokens. The cache boundary varies across 12 positions from 0 to 128 cached tokens. Two strategies are compared: *unified* (all KV tokens treated as one flat sequence) vs. *separate* (attention computed over cache and current tokens independently, then combined). 200 trials per configuration.
+**Setup:** Total sequence length is fixed at 128 tokens. The cache boundary varies across 12 positions from 0 to 128 cached tokens. Two strategies are compared: *unified* (all KV tokens treated as one flat sequence—conservative, ground truth approach) vs. *separate* (attention computed over cache and current tokens independently, then combined). 200 trials per configuration.
 
 **Result:**
 
 ![Experiment 3a](experiment3a_boundary.png)
 
-Divergence is zero at cache=0 and cache=128 (degenerate cases where separate and unified are equivalent), and non-zero everywhere in between. The notable finding is the shape: **divergence peaks sharply at a small cache size (around 8 tokens) and decays monotonically as the cache grows.** The worst case is not the balanced 50/50 split — it is the heavily imbalanced case where almost nothing is cached.
+Divergence is zero at cache=0 and cache=128 (degenerate cases where separate and unified are equivalent), and non-zero everywhere in between. The notable finding is the shape: **divergence peaks sharply at a small cache size (around 8 tokens) and decays monotonically as the cache grows.** The worst case is not the balanced 50/50 split — it is actually the heavily imbalanced case where almost nothing is cached.
 
-**What this means:** The separate strategy is most harmful early in generation, during the prefill-to-decode transition when the KV cache is still small. At this stage, the softmax distributions over cache tokens (very few) and current tokens (almost all) are maximally dissimilar in scale, so combining them incorrectly produces the largest error. As generation continues and the cache grows, the two distributions become more comparable and the combination error shrinks. **The batch-invariance violation from separate KV attention is worst exactly when generation begins, not in the middle of a long context.**
+**What this means:** The separate strategy is most harmful early in generation, during the prefill-to-decode transition when the KV cache is still small. At this stage, the softmax distributions over cache tokens (very few) and current tokens (almost all) are maximally different in scale, so combining them incorrectly produces the largest error. As generation continues and the cache grows, the two distributions become more comparable and the combination error shrinks. **The batch-invariance violation from separate KV attention is worst when generation begins, not in the middle of a long context.**
 
 The mean divergence plot shows a complementary pattern — a broad inverted-U peaking around cache=64 — reflecting that even as peak error shrinks, more tokens are affected by the incorrect combination as the cache grows more balanced.
 
@@ -100,7 +100,7 @@ Divergence jumps immediately at `n_splits=2` and then remains essentially flat a
 
 **What this means:** At the simulation level, the log-sum-exp merge is effective enough that the dominant divergence comes from the first split boundary, not from subsequent ones. Going from 2 splits to 64 splits costs nothing in additional numerical error.
 
-**Important caveat:** This result is specific to the CPU simulation. On a real GPU, each partial result fed into the log-sum-exp merge is itself computed with hardware-level floating-point non-associativity across warps and SMs — error that our simulation cannot reproduce. It is plausible that on real hardware, divergence does grow with split count in a way not captured here. Validating this on CUDA hardware is the natural next step.
+**Important caveat:** This result is specific to the CPU simulation. On a real GPU, each partial result fed into the log-sum-exp merge is itself computed with hardware-level floating-point non-associativity across warps and SMs — error that our simulation cannot reproduce. It is plausible that on real hardware, divergence does grow with split count in a way not captured here. Validating this on CUDA hardware is the natural next step, and this is an important flag.
 
 ---
 
