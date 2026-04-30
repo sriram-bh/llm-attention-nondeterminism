@@ -80,7 +80,7 @@ v2 controls for both: ground truth uses the same log-sum-exp algorithm as the te
 
 **Result:**
 
-![Experiment 3a](experiment3a_boundary_v2.png)
+![Experiment 3a](experiment3a_boundary.png)
 
 Divergence is zero at cache=0 and cache=128 (degenerate cases where separate and unified are equivalent), and non-zero everywhere in between. The notable finding is the shape: **divergence peaks sharply at a small cache size (around 8 tokens) and decays monotonically as the cache grows.** The worst case is not the balanced 50/50 split — it is the heavily imbalanced case where almost nothing is cached.
 
@@ -94,7 +94,7 @@ The mean divergence plot shows a complementary pattern — a broad inverted-U pe
 
 **Result:**
 
-![Experiment 3b](experiment3b_splitkv_heatmap_v2.png)
+![Experiment 3b](experiment3b_splitkv_heatmap.png)
 
 Divergence jumps immediately at `n_splits=2` and then remains essentially flat across all higher split counts. There is no tipping point in the conventional sense — no split count beyond which things get dramatically worse. The effect is binary: **any splitting introduces a fixed amount of floating-point error; additional splits do not compound it.**
 
@@ -141,7 +141,7 @@ Run in order. Outputs are saved as PNG files in the same directory.
 |---|---|---|
 | `experiment1_rmsnorm.py` | ~1 min | `experiment1_rmsnorm.png` |
 | `experiment2_hidden_dims.py` | ~3 min | `experiment2_hidden_dims.png` |
-| `experiment3_attention_v2.py` | ~8 min | `experiment3a_boundary_v2.png`, `experiment3b_splitkv_heatmap_v2.png` |
+| `experiment3_attention_v2.py` | ~8 min | `experiment3a_boundary.png`, `experiment3b_splitkv_heatmap.png` |
 
 ---
 
