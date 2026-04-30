@@ -12,12 +12,12 @@ The root cause of non-determinism in LLM inference is **floating-point non-assoc
 
 The next level up from this hardware-level phenomenon — and something we can actually reason about and control — is **batch invariance**. A kernel is batch-invariant if, for any fixed input vector, the output is identical regardless of the batch size it's processed with. The key insight is that batch size affects how work is distributed across GPU cores, which changes the reduction order, which changes the floating-point result.
 
-Concretely: if you're computing the sum of a vector and you assign the whole thing to one core, you get one answer. If you split it across two cores (each summing half, then combining), you get a slightly different answer due to floating-point non-associativity. Whether that difference matters — and when — is what this project investigates.
+Concretely, if you're computing the sum of a vector and you assign the whole thing to one core, you get one answer. If you split it across two cores (each summing half, then combining), you get a slightly different answer due to floating-point non-associativity. Whether that difference matters, and when, is what this project investigates.
 
 The Thinking Machines post identifies three operations where this manifests: **RMSNorm**, **Matrix Multiplication**, and **Attention**. This project focuses on RMSNorm and Attention, and asks two concrete questions:
 
 1. **RMSNorm:** Is there a natural split threshold beyond which non-determinism becomes meaningfully worse? Or does divergence grow smoothly with split count?
-2. **Attention:** Is there a similar split threshold? And how does the KV cache boundary position — i.e., how many tokens are cached vs. being processed right now — affect divergence? What does the trend look like as we move from an empty cache to a full one?
+2. **Attention:** Is there a similar split threshold? And how does the KV cache boundary position (how many tokens are cached vs. being processed right now) affect divergence? What does the trend look like as we move from an empty cache to a full one?
 
 ---
 
