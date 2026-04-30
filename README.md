@@ -19,6 +19,8 @@ The Thinking Machines post identifies three operations where this manifests: **R
 1. **RMSNorm:** Is there a natural split threshold beyond which non-determinism becomes meaningfully worse? Or does divergence grow smoothly with split count?
 2. **Attention:** Is there a similar split threshold? And how does the KV cache boundary position — i.e., how many tokens are cached vs. being processed right now — affect divergence? What does the trend look like as we move from an empty cache to a full one?
 
+A secondary hypothesis motivating this work: if divergence is not uniform across cache sizes but instead concentrated at a specific stage of generation, it may be possible to design a **hybrid coordination policy** — enforcing strict batch invariance only where divergence is highest, and relaxing it elsewhere to recover throughput. Whether the data supports this is part of what we set out to test.
+
 ---
 
 ## Methodology
@@ -115,6 +117,8 @@ Divergence jumps immediately at `n_splits=2` and then remains essentially flat a
 
 The most practically relevant finding is in 3a: the separate KV attention strategy is most harmful at the start of generation, not during long-context processing. Systems that use this strategy should be most concerned about reproducibility during the prefill-to-decode transition.
 
+This finding directly motivates the hybrid coordination hypothesis introduced in the Background: since divergence is structurally concentrated at small cache sizes and decays as the cache grows, enforcing strict batch invariance only during the prefill-to-decode transition — and relaxing it progressively through generation — could preserve most of the determinism benefit while recovering the throughput cost of globally enforced invariance. This remains a hypothesis; validating it requires GPU-level experiments with real kernel implementations and throughput measurement, which is the intended direction for this work.
+
 ---
 
 ## Future Direction: Lingua Franca as a Coordination Layer
@@ -125,12 +129,12 @@ The experiments here are a CPU-level numerical foundation. The natural next step
 
 - **Orchestrate deterministic experiment schedules** — explicitly controlling batch composition, chunk size, and KV cache layout at dispatch time, rather than leaving these to runtime heuristics
 - **Log scheduling decisions** — recording exactly which split strategy was used for each request, making the path from input to output fully traceable in logical time
-- **Isolate divergence sources** — by controlling scheduling deterministically, LF would allow us to distinguish whether output divergence stems from kernel-level floating-point sensitivity or from higher-level changes
-- **Test hybrid coordination policies** — enforcing strict split invariance during the prefill-to-decode transition (where 3a shows divergence is worst) while relaxing it during long-context generation (where divergence is lower and throughput matters more)
+- **Isolate divergence sources** — by controlling scheduling deterministically, LF would allow us to distinguish whether output divergence stems from kernel-level floating-point sensitivity or from higher-level orchestration changes
+- **Test the hybrid coordination policy** — LF's reactor model is particularly well-suited to implementing stage-aware invariance enforcement, where the coordination policy changes as a function of cache size across the generation timeline
 
-The 3a result in particular motivates this direction: if the worst divergence occurs at small cache sizes, a coordination layer that enforces stricter invariance exactly at that stage, and relaxes it as the cache grows, could recover most of the throughput cost of full batch invariance while preserving reproducibility where it matters most.
+---
 
-
+## Setup
 
 ```bash
 pip install torch matplotlib seaborn numpy
